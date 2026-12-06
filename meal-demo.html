@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#3cc8c3">
+<title>食事記録デモ</title>
+<style>
+/* ===== 色の決まり(からだ記録と同じ青緑) ===== */
+:root{
+  --main:#3cc8c3; --main-d:#1fb0aa; --soft:#effaf9;
+  --p:#3f77ad; --f:#c99124; --c:#5e9550;
+  --over:#e8566a; --over-bg:#fdecee;
+  --line:#e2e2e2; --text:#444; --sub:#9a9a9a; --bg:#f6f7f7;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Helvetica Neue","Yu Gothic UI",sans-serif}
+button,input{font:inherit;color:inherit}
+button{background:none;border:none;padding:0;cursor:pointer}
+.wrap{max-width:520px;margin:0 auto;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+
+/* ===== 上の帯(日付) ===== */
+header{background:var(--main);color:#fff;padding:calc(env(safe-area-inset-top) + 8px) 8px 6px;display:flex;align-items:center;gap:4px}
+header .d{flex:1;text-align:center;font-size:20px;font-weight:600}
+header .nav{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:24px}
+header .nav:active{background:rgba(255,255,255,.25)}
+header .today{font-size:13px;border:1.5px solid #fff;border-radius:14px;padding:3px 9px}
+
+/* ===== 残りの帯(いつも見える) ===== */
+#remain{background:#fff;border-bottom:1px solid var(--line);padding:8px 8px 10px;position:relative}
+#remain .cap{font-size:12px;color:var(--sub);text-align:center;height:16px;margin-bottom:4px}
+#remain.preview .cap{color:var(--main-d);font-weight:700}
+.cells{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.cell{border-radius:10px;padding:5px 4px 6px;text-align:center;background:#f4f6f6;border:2px solid transparent}
+#remain.preview .cell{border-style:dashed;border-color:var(--main)}
+.cell .k{font-size:12px;font-weight:700}
+.cell .v{font-size:19px;font-weight:700;line-height:1.25;white-space:nowrap}
+.cell .v small{font-size:11px;font-weight:600;margin-right:1px}
+.cell .s{font-size:10.5px;color:var(--sub);white-space:nowrap}
+.cell.over{background:var(--over-bg)}
+.cell.over .v{color:var(--over)}
+.cell .bar{height:4px;border-radius:2px;background:#e3e7e7;margin-top:3px;overflow:hidden}
+.cell .bar i{display:block;height:100%}
+
+/* ===== 本体 ===== */
+#stage{flex:1;position:relative;min-height:0}
+#body{position:absolute;inset:0;overflow-y:auto;padding:10px 12px calc(24px + env(safe-area-inset-bottom))}
+.toprow{display:flex;justify-content:flex-end;margin-bottom:8px}
+.slot{background:#fff;border-radius:14px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.shead{display:flex;align-items:center;gap:8px}
+.shead .t{font-size:18px;font-weight:700}
+.shead .kc{color:var(--sub);font-size:14px;flex:1}
+.mini{font-size:13px;color:var(--main-d);border:1.5px solid var(--main);border-radius:14px;padding:3px 10px;white-space:nowrap}
+.mini:active{background:var(--soft)}
+.mini.solid{background:var(--main);color:#fff}
+.item{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:9px 2px;border-top:1px solid #f0f0f0}
+.item:first-of-type{margin-top:6px}
+.item .n{flex:1;min-width:0}
+.item .q{color:var(--sub);font-size:13px;margin-left:4px}
+.item .pfc{display:block;font-size:12px;color:var(--sub)}
+.item .kc{white-space:nowrap;font-weight:600}
+.add{margin-top:8px;width:100%;border:1.5px dashed #cfdede;color:var(--main-d);border-radius:10px;padding:8px;font-size:15px}
+.add:active{background:var(--soft)}
+.demo-note{font-size:12px;color:var(--sub);line-height:1.6;text-align:center;margin-top:12px}
+.demo-note button{color:var(--main-d);text-decoration:underline;font-size:12px}
+
+/* ===== 下から出てくる画面(残りの帯の下までしか出ない) ===== */
+.sheet{position:absolute;inset:0;background:rgba(0,0,0,.3);display:none;align-items:flex-end;z-index:5}
+.sheet.open{display:flex}
+.panel{background:#fff;width:100%;max-height:100%;overflow-y:auto;border-radius:16px 16px 0 0;padding:12px 14px calc(16px + env(safe-area-inset-bottom))}
+.phead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.phead b{font-size:18px}
+.x{width:36px;height:36px;border-radius:50%;background:#f1f1f1;font-size:20px;display:grid;place-items:center}
+.seg{display:flex;border:1.5px solid var(--main);border-radius:10px;overflow:hidden;margin-bottom:10px}
+.seg button{flex:1;padding:7px 0;font-size:14px;color:var(--main-d)}
+.seg button.on{background:var(--main);color:#fff}
+.search{width:100%;padding:9px 12px;border:1.5px solid var(--line);border-radius:10px;font-size:16px}
+.list{margin-top:8px;border:1px solid var(--line);border-radius:12px;max-height:28vh;overflow-y:auto}
+.li{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:10px 12px;border-bottom:1px solid #f0f0f0}
+.li:last-child{border-bottom:none}
+.li.on{background:var(--soft)}
+.li .n{flex:1;min-width:0}
+.li .sub{display:block;font-size:12px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li .kc{white-space:nowrap;font-size:14px}
+.empty{text-align:center;color:var(--sub);padding:18px 8px;font-size:14px}
+
+/* 選んだあとの「これを入れると」 */
+.pick{margin-top:10px;background:var(--soft);border-radius:12px;padding:10px 12px}
+.pick .name{font-weight:700}
+.qty{display:flex;align-items:center;gap:10px;margin:8px 0}
+.qty button{width:38px;height:38px;border-radius:50%;background:var(--main);color:#fff;font-size:22px}
+.qty .qv{font-size:20px;font-weight:700;min-width:64px;text-align:center}
+.after{font-size:14px;line-height:1.7}
+.after .lb{color:var(--sub);font-size:12px}
+.tagv{display:inline-block;padding:1px 8px;border-radius:10px;margin:2px 2px 0 0;background:#fff;font-weight:600;font-size:13px}
+.tagv.over{background:var(--over);color:#fff}
+.btn{display:block;width:100%;background:var(--main);color:#fff;border-radius:12px;padding:12px;font-size:17px;font-weight:700;margin-top:10px}
+.btn:active{background:var(--main-d)}
+.btn.ghost{background:#fff;color:var(--main-d);border:1.5px solid var(--main)}
+.btn.danger{background:#fff;color:var(--over);border:1.5px solid var(--over)}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.fld{display:block;font-size:12px;color:var(--sub);margin-top:8px}
+.fld input{display:block;width:100%;margin-top:3px;padding:8px;border:1.5px solid var(--line);border-radius:8px;font-size:16px}
+.copyday{font-size:14px;line-height:1.7;background:#f6f7f7;border-radius:10px;padding:8px 12px;margin-top:8px}
+
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom));background:#333;color:#fff;
+  border-radius:20px;padding:9px 16px;font-size:14px;display:flex;gap:14px;z-index:20;max-width:calc(100% - 32px)}
+.toast button{color:#9ff0ea;font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <button class="nav" id="prev" aria-label="前の日">‹</button>
+    <div class="d" id="dLabel"></div>
+    <button class="today" id="goToday">今日</button>
+    <button class="nav" id="next" aria-label="次の日">›</button>
+  </header>
+
+  <!-- 残りの帯:スクロールしても、追加画面を開いても、いつも見える -->
+  <div id="remain"><div class="cap" id="cap"></div><div class="cells" id="cells"></div></div>
+
+  <div id="stage">
+    <div id="body"></div>
+
+    <!-- 追加・変更の画面(残りの帯は隠さない) -->
+    <div class="sheet" id="sheet"><div class="panel" id="panel"></div></div>
+  </div>
+</div>
+<div id="toastRoot"></div>
+
+<script>
+/* =========================================================
+   食事記録デモ(からだ記録の食事パートの試作)
+   ・本番の記録(karada.v1)には一切さわらない。デモ専用のキーに保存する
+   ・数値はすべて仮の値
+   ========================================================= */
+const KEY = 'karada.mealdemo.v1';
+const SLOTS = ['朝', '昼', '夜', '間食'];
+const $ = s => document.querySelector(s);
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseDay = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (k, n) => { const d = parseDay(k); d.setDate(d.getDate() + n); return ymd(d); };
+const jp = k => { const d = parseDay(k); return `${d.getMonth() + 1}月${d.getDate()}日(${'日月火水木金土'[d.getDay()]})`; };
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const TODAY = ymd(new Date());
+
+/* 1日の目標(デモでは仮の値。本番では体重や目標体重から計算する) */
+const TARGET = { kcal: 1500, p: 83, f: 33, c: 190 };
+
+/* ---------- サンプルデータ(数値は仮) ---------- */
+function sample() {
+  const F = (name, kcal, p, f, c) => ({ id: newId(), type: 'food', name, kcal, p, f, c });
+  const list = [
+    F('ご飯 150g', 234, 3.8, 0.5, 55.7),
+    F('納豆 1パック', 90, 7.4, 4.5, 5.4),
+    F('味噌汁(豆腐・わかめ)', 45, 3.2, 1.6, 4.5),
+    F('ゆで卵 1個', 76, 6.2, 5.1, 0.2),
+    F('サラダチキン 1袋', 110, 24.0, 1.2, 0.3),
+    F('鮭おにぎり 1個', 180, 4.8, 1.4, 38.2),
+    F('鶏むね肉ソテー 100g', 140, 22.3, 4.2, 0.1),
+    F('グリーンサラダ', 30, 1.2, 0.2, 5.8),
+    F('ギリシャヨーグルト 1個', 92, 10.3, 0, 12.4),
+    F('バナナ 1本', 86, 1.1, 0.2, 22.5),
+    F('アーモンド 10粒', 61, 2.0, 5.4, 2.1),
+    F('チョコレート 2かけ', 56, 0.7, 3.4, 5.6),
+  ];
+  const by = n => list.find(x => x.name === n);
+  const item = (slot, n, qty = 1) => { const f = by(n); return { id: newId(), slot, name: f.name, qty, kcal: f.kcal, p: f.p, f: f.f, c: f.c }; };
+  list.unshift({ id: newId(), type: 'set', name: 'いつもの朝ごはん',
+    items: ['ご飯 150g', '納豆 1パック', '味噌汁(豆腐・わかめ)'].map(n => { const f = by(n); return { name: f.name, qty: 1, kcal: f.kcal, p: f.p, f: f.f, c: f.c }; }) });
+  const y = addDays(TODAY, -1), y2 = addDays(TODAY, -2);
+  return {
+    mylist: list,
+    days: {
+      [y]: [item('朝', 'ご飯 150g'), item('朝', '納豆 1パック'), item('朝', '味噌汁(豆腐・わかめ)'),
+            item('昼', 'サラダチキン 1袋'), item('昼', '鮭おにぎり 1個'), item('昼', 'グリーンサラダ'),
+            item('夜', '鶏むね肉ソテー 100g', 1.5), item('夜', 'ご飯 150g'), item('夜', 'グリーンサラダ'),
+            item('間食', 'ギリシャヨーグルト 1個')],
+      [y2]: [item('朝', 'ゆで卵 1個', 2), item('朝', 'バナナ 1本'),
+             item('昼', '鮭おにぎり 1個', 2), item('夜', '鶏むね肉ソテー 100g'), item('夜', 'ご飯 150g'),
+             item('間食', 'チョコレート 2かけ')]
+    }
+  };
+}
+
+/* ---------- 保存 ---------- */
+let db;
+try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; }
+if (!db || !db.mylist) db = sample();
+function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
+
+/* ---------- 計算 ---------- */
+let date = TODAY;
+const dayItems = k => db.days[k] || [];
+const sum = arr => arr.reduce((a, m) => ({ kcal: a.kcal + m.kcal * m.qty, p: a.p + m.p * m.qty, f: a.f + m.f * m.qty, c: a.c + m.c * m.qty }), { kcal: 0, p: 0, f: 0, c: 0 });
+const fmt = v => { const a = Math.abs(v); return a < 10 ? String(Math.round(a * 10) / 10) : String(Math.round(a)); };
+/* 「あと◯g」か「◯gオーバー」 */
+const restText = (k, rest, unit) => rest >= 0 ? `<small>あと</small>${fmt(rest)}${unit}` : `${fmt(rest)}${unit}<small>超</small>`;
+
+/* ---------- 残りの帯 ---------- */
+let previewAdd = null; // 追加しようとしているもの(帯に「追加したら」を出す)
+function renderRemain() {
+  const tot = sum(dayItems(date));
+  if (previewAdd) ['kcal', 'p', 'f', 'c'].forEach(k => tot[k] += previewAdd[k]);
+  const defs = [['kcal', 'カロリー', 'kcal', 'var(--main-d)'], ['p', 'たんぱく質', 'g', 'var(--p)'], ['f', '脂質', 'g', 'var(--f)'], ['c', '炭水化物', 'g', 'var(--c)']];
+  $('#cells').innerHTML = defs.map(([k, lb, u, col]) => {
+    const rest = TARGET[k] - tot[k];
+    const unit = k === 'kcal' ? '' : u;
+    return `<div class="cell${rest < 0 ? ' over' : ''}">
+      <div class="k" style="color:${col}">${lb}</div>
+      <div class="v">${restText(k, rest, unit)}</div>
+      <div class="bar"><i style="width:${Math.min(100, tot[k] / TARGET[k] * 100)}%;background:${rest < 0 ? 'var(--over)' : col}"></i></div>
+      <div class="s">${Math.round(tot[k])} / ${TARGET[k]}${u}</div></div>`;
+  }).join('');
+  $('#remain').classList.toggle('preview', !!previewAdd);
+  $('#cap').textContent = previewAdd ? '＋ これを追加したら' : `${jp(date)} の残り(目標 ${TARGET.kcal}kcal)`;
+}
+
+/* ---------- 食事の一覧 ---------- */
+function render() {
+  $('#dLabel').textContent = jp(date);
+  $('#goToday').style.visibility = date === TODAY ? 'hidden' : 'visible';
+  const items = dayItems(date);
+  let h = `<div class="toprow"><button class="mini" id="copyDay">📋 ほかの日からまるごとコピー</button></div>`;
+  SLOTS.forEach(slot => {
+    const list = items.filter(m => m.slot === slot);
+    const kc = Math.round(sum(list).kcal);
+    h += `<div class="slot"><div class="shead"><span class="t">${slot}</span><span class="kc">${list.length ? kc + ' kcal' : ''}</span>
+        ${list.length ? `<button class="mini" data-saveset="${slot}">🍱 セットに保存</button>` : ''}
+        <button class="mini" data-yday="${slot}">昨日と同じ</button></div>
+      ${list.map(m => `<button class="item" data-edit="${m.id}"><span class="n">${esc(m.name)}${m.qty !== 1 ? `<span class="q">×${m.qty}</span>` : ''}
+          <span class="pfc">P ${fmt(m.p * m.qty)} ・ F ${fmt(m.f * m.qty)} ・ C ${fmt(m.c * m.qty)}</span></span>
+          <span class="kc">${Math.round(m.kcal * m.qty)} kcal</span></button>`).join('')}
+      <button class="add" data-add="${slot}">＋ ${slot}に追加</button></div>`;
+  });
+  h += `<div class="demo-note">これは試作品(デモ)です。数値はすべて仮の値です。<br>本番の体重の記録には影響しません。<br><button id="reset">サンプルの状態に戻す</button></div>`;
+  $('#body').innerHTML = h;
+  renderRemain();
+
+  document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => openAdd(b.dataset.add));
+  document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openEdit(b.dataset.edit));
+  document.querySelectorAll('[data-yday]').forEach(b => b.onclick = () => copyYesterday(b.dataset.yday));
+  document.querySelectorAll('[data-saveset]').forEach(b => b.onclick = () => saveSet(b.dataset.saveset));
+  $('#copyDay').onclick = openCopyDay;
+  $('#reset').onclick = () => { if (confirm('デモをサンプルの状態に戻しますか?')) { db = sample(); save(); date = TODAY; render(); } };
+}
+
+/* ---------- 書きかえ(元に戻すつき) ---------- */
+function change(msg, fn) {
+  const before = JSON.stringify(db.days);
+  fn();
+  save(); render();
+  toast(msg, () => { db.days = JSON.parse(before); save(); render(); });
+}
+
+/* ---------- 昨日と同じ ---------- */
+function copyYesterday(slot) {
+  const y = addDays(date, -1);
+  const src = dayItems(y).filter(m => m.slot === slot);
+  if (!src.length) return toast(`${jp(y)}の${slot}は記録がありません`);
+  change(`${jp(y)}の${slot}(${src.length}品)を入れました`, () => {
+    db.days[date] = dayItems(date).concat(src.map(m => ({ ...m, id: newId() })));
+  });
+}
+
+/* ---------- 今日の食事からセットを作る ---------- */
+function saveSet(slot) {
+  const list = dayItems(date).filter(m => m.slot === slot);
+  const name = prompt(`この${slot}(${list.length}品)をセットとして保存します。\n名前をつけてください`, `いつもの${slot === '間食' ? 'おやつ' : slot + 'ごはん'}`);
+  if (!name || !name.trim()) return;
+  db.mylist.unshift({ id: newId(), type: 'set', name: name.trim(), items: list.map(m => ({ name: m.name, qty: m.qty, kcal: m.kcal, p: m.p, f: m.f, c: m.c })) });
+  save();
+  toast(`🍱「${name.trim()}」をマイリストに保存しました`);
+}
+
+/* ---------- 下から出る画面 ---------- */
+function openSheet(html) {
+  // 開いたまま描き直すとき(量の＋−など)は、スクロール位置をそのまま保つ
+  const p = $('#panel'), wasOpen = $('#sheet').classList.contains('open'), st = p.scrollTop;
+  p.innerHTML = html; $('#sheet').classList.add('open');
+  p.scrollTop = wasOpen ? st : 0;
+}
+function closeSheet() { $('#sheet').classList.remove('open'); previewAdd = null; renderRemain(); }
+$('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
+
+/* セット1つ分・食品1つ分の合計(×量) */
+const entryVal = (e, qty) => e.type === 'set'
+  ? (() => { const s = sum(e.items); return { kcal: s.kcal * qty, p: s.p * qty, f: s.f * qty, c: s.c * qty }; })()
+  : { kcal: e.kcal * qty, p: e.p * qty, f: e.f * qty, c: e.c * qty };
+
+/* 「これを入れると」の文 */
+function afterHtml(add, removeOld) {
+  const tot = sum(dayItems(date).filter(m => m !== removeOld));
+  const tags = [['kcal', 'kcal', ''], ['p', 'P', 'g'], ['f', 'F', 'g'], ['c', 'C', 'g']].map(([k, lb, u]) => {
+    const rest = TARGET[k] - tot[k] - add[k];
+    return `<span class="tagv${rest < 0 ? ' over' : ''}">${lb} ${rest >= 0 ? 'あと' + fmt(rest) + u : fmt(rest) + u + 'オーバー'}</span>`;
+  }).join('');
+  return `<div class="after"><span class="lb">これを入れると → </span>
+    <b>+${Math.round(add.kcal)}kcal</b>(P ${fmt(add.p)} ・ F ${fmt(add.f)} ・ C ${fmt(add.c)})<br>${tags}</div>`;
+}
+
+/* ===== 追加画面 ===== */
+let addState = null;
+function openAdd(slot) {
+  addState = { slot, tab: 'list', q: '', pick: null, qty: 1 };
+  drawAdd();
+}
+function drawAdd() {
+  const s = addState;
+  let h = `<div class="phead"><b>${s.slot}に追加</b><button class="x" id="xClose" aria-label="閉じる">×</button></div>
+    <div class="seg"><button data-tab="list" class="${s.tab === 'list' ? 'on' : ''}">マイリストから選ぶ</button><button data-tab="new" class="${s.tab === 'new' ? 'on' : ''}">新しく登録</button></div>`;
+  if (s.tab === 'list') {
+    const hits = db.mylist.filter(e => !s.q || e.name.includes(s.q));
+    h += `<input class="search" id="q" placeholder="名前でさがす" value="${esc(s.q)}">
+      <div class="list" id="list">${hits.length ? hits.map(e => {
+        const v = entryVal(e, 1);
+        const sub = e.type === 'set' ? e.items.map(x => x.name + (x.qty !== 1 ? '×' + x.qty : '')).join('・') : `P ${fmt(e.p)} ・ F ${fmt(e.f)} ・ C ${fmt(e.c)}`;
+        return `<button class="li${s.pick === e.id ? ' on' : ''}" data-pick="${e.id}"><span class="n">${e.type === 'set' ? '🍱 ' : ''}${esc(e.name)}<span class="sub">${esc(sub)}</span></span><span class="kc">${Math.round(v.kcal)} kcal</span></button>`;
+      }).join('') : '<div class="empty">見つかりません。「新しく登録」から入れてください</div>'}</div>`;
+    const e = db.mylist.find(x => x.id === s.pick);
+    if (e) {
+      const add = entryVal(e, s.qty);
+      previewAdd = add;
+      h += `<div class="pick"><div class="name">${e.type === 'set' ? '🍱 ' : ''}${esc(e.name)}</div>
+        <div class="qty"><button id="qm" aria-label="減らす">−</button><span class="qv">×${s.qty}</span><button id="qp" aria-label="増やす">＋</button></div>
+        ${afterHtml(add)}
+        <button class="btn" id="doAdd">${e.type === 'set' ? `${e.items.length}品をまとめて追加` : '追加する'}</button></div>`;
+    } else previewAdd = null;
+  } else {
+    previewAdd = null;
+    h += `<label class="fld">名前<input id="nName" placeholder="例:親子丼 1杯"></label>
+      <div class="grid4">
+        <label class="fld">kcal<input id="nK" inputmode="decimal"></label>
+        <label class="fld">P(g)<input id="nP" inputmode="decimal"></label>
+        <label class="fld">F(g)<input id="nF" inputmode="decimal"></label>
+        <label class="fld">C(g)<input id="nC" inputmode="decimal"></label>
+      </div>
+      <div id="newAfter" class="pick" style="display:none"></div>
+      <button class="btn" id="doNew">マイリストに登録して追加</button>`;
+  }
+  openSheet(h);
+  renderRemain();
+  $('#xClose').onclick = closeSheet;
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { s.tab = b.dataset.tab; s.pick = null; drawAdd(); });
+  if (s.tab === 'list') {
+    const q = $('#q');
+    q.oninput = () => { s.q = q.value.trim(); s.pick = null; const pos = q.selectionStart; drawAdd(); const nq = $('#q'); nq.focus(); nq.setSelectionRange(pos, pos); };
+    document.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
+      s.pick = s.pick === b.dataset.pick ? null : b.dataset.pick; s.qty = 1;
+      const st = $('#list').scrollTop; drawAdd(); $('#list').scrollTop = st;
+      // 選んだら「これを入れると」と追加ボタンが見えるところまで下げる
+      const p = $('#panel'); if (s.pick) p.scrollTop = p.scrollHeight;
+    });
+    if ($('#doAdd')) {
+      const keep = () => $('#list').scrollTop;
+      $('#qm').onclick = () => { if (s.qty > 0.5) { s.qty = Math.round((s.qty - 0.5) * 10) / 10; const st = keep(); drawAdd(); $('#list').scrollTop = st; } };
+      $('#qp').onclick = () => { s.qty = Math.round((s.qty + 0.5) * 10) / 10; const st = keep(); drawAdd(); $('#list').scrollTop = st; };
+      $('#doAdd').onclick = () => {
+        const e = db.mylist.find(x => x.id === s.pick);
+        const rows = e.type === 'set'
+          ? e.items.map(x => ({ id: newId(), slot: s.slot, name: x.name, qty: Math.round(x.qty * s.qty * 10) / 10, kcal: x.kcal, p: x.p, f: x.f, c: x.c }))
+          : [{ id: newId(), slot: s.slot, name: e.name, qty: s.qty, kcal: e.kcal, p: e.p, f: e.f, c: e.c }];
+        closeSheet();
+        change(`${e.name}を${s.slot}に追加しました`, () => { db.days[date] = dayItems(date).concat(rows); });
+      };
+    }
+  } else {
+    const num = id => { const v = parseFloat($(id).value); return isFinite(v) ? v : 0; };
+    const upd = () => {
+      const add = { kcal: num('#nK'), p: num('#nP'), f: num('#nF'), c: num('#nC') };
+      const any = add.kcal || add.p || add.f || add.c;
+      previewAdd = any ? add : null; renderRemain();
+      const box = $('#newAfter'); box.style.display = any ? 'block' : 'none'; if (any) box.innerHTML = afterHtml(add);
+    };
+    ['#nK', '#nP', '#nF', '#nC'].forEach(id => $(id).oninput = upd);
+    $('#doNew').onclick = () => {
+      const name = $('#nName').value.trim();
+      if (!name) return toast('名前を入れてください');
+      if (!$('#nK').value.trim()) return toast('カロリーを入れてください');
+      const f = { id: newId(), type: 'food', name, kcal: num('#nK'), p: num('#nP'), f: num('#nF'), c: num('#nC') };
+      db.mylist.unshift(f);
+      closeSheet();
+      change(`${name}を登録して${s.slot}に追加しました`, () => { db.days[date] = dayItems(date).concat([{ id: newId(), slot: s.slot, name, qty: 1, kcal: f.kcal, p: f.p, f: f.f, c: f.c }]); });
+    };
+  }
+}
+
+/* ===== 入れたものの量を変える・消す ===== */
+function openEdit(id) {
+  const m = dayItems(date).find(x => x.id === id);
+  let qty = m.qty;
+  const draw = () => {
+    const add = { kcal: m.kcal * qty, p: m.p * qty, f: m.f * qty, c: m.c * qty };
+    // 帯には「この量にしたら」を出す(いまの分を引いて、新しい量を足す)
+    previewAdd = { kcal: add.kcal - m.kcal * m.qty, p: add.p - m.p * m.qty, f: add.f - m.f * m.qty, c: add.c - m.c * m.qty };
+    openSheet(`<div class="phead"><b>${esc(m.name)}</b><button class="x" id="xClose" aria-label="閉じる">×</button></div>
+      <div class="pick"><div class="qty"><button id="qm" aria-label="減らす">−</button><span class="qv">×${qty}</span><button id="qp" aria-label="増やす">＋</button></div>
+      ${afterHtml(add, m).replace('これを入れると', 'この量にすると')}</div>
+      <button class="btn" id="ok">この量にする</button>
+      <button class="btn danger" id="del">消す</button>`);
+    renderRemain();
+    $('#cap').textContent = qty === m.qty ? `${m.name} はいま ×${m.qty}` : `＋ ×${qty} にしたら`;
+    $('#xClose').onclick = closeSheet;
+    $('#qm').onclick = () => { if (qty > 0.5) { qty = Math.round((qty - 0.5) * 10) / 10; draw(); } };
+    $('#qp').onclick = () => { qty = Math.round((qty + 0.5) * 10) / 10; draw(); };
+    $('#ok').onclick = () => { closeSheet(); if (qty !== m.qty) change(`${m.name}を×${qty}にしました`, () => { db.days[date].find(x => x.id === id).qty = qty; }); };
+    $('#del').onclick = () => { closeSheet(); change(`${m.name}を消しました`, () => { db.days[date] = dayItems(date).filter(x => x.id !== id); }); };
+  };
+  draw();
+}
+
+/* ===== ほかの日からまるごとコピー ===== */
+function openCopyDay() {
+  let from = addDays(date, -1);
+  const draw = () => {
+    const items = dayItems(from);
+    const sm = sum(items);
+    openSheet(`<div class="phead"><b>ほかの日からまるごとコピー</b><button class="x" id="xClose" aria-label="閉じる">×</button></div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <button class="x" id="fp" aria-label="前の日">‹</button><b style="flex:1;text-align:center">${jp(from)}</b><button class="x" id="fn" aria-label="次の日">›</button></div>
+      <div class="copyday">${items.length ? SLOTS.map(sl => { const l = items.filter(m => m.slot === sl); return l.length ? `<b>${sl}</b> ${l.map(m => esc(m.name) + (m.qty !== 1 ? '×' + m.qty : '')).join('・')}` : ''; }).filter(Boolean).join('<br>') + `<br><span style="color:var(--sub)">合計 ${Math.round(sm.kcal)}kcal(P ${fmt(sm.p)} ・ F ${fmt(sm.f)} ・ C ${fmt(sm.c)})</span>` : '<span style="color:var(--sub)">この日は記録がありません</span>'}</div>
+      ${items.length ? `<button class="btn" id="doCopy">${jp(date)}にまるごと入れる</button>` : ''}
+      <div class="demo-note" style="text-align:left">いま${jp(date)}に入っている分は消えずに、そのあとに足されます。</div>`);
+    $('#xClose').onclick = closeSheet;
+    $('#fp').onclick = () => { from = addDays(from, -1); draw(); };
+    $('#fn').onclick = () => { from = addDays(from, 1); draw(); };
+    if ($('#doCopy')) $('#doCopy').onclick = () => {
+      closeSheet();
+      change(`${jp(from)}の食事(${items.length}品)を入れました`, () => { db.days[date] = dayItems(date).concat(items.map(m => ({ ...m, id: newId() }))); });
+    };
+  };
+  draw();
+}
+
+/* ---------- 日付の移動 ---------- */
+$('#prev').onclick = () => { date = addDays(date, -1); render(); };
+$('#next').onclick = () => { date = addDays(date, 1); render(); };
+$('#goToday').onclick = () => { date = TODAY; render(); };
+
+/* ---------- お知らせ(元に戻すつき) ---------- */
+let tTimer;
+function toast(msg, undo) {
+  const r = $('#toastRoot');
+  r.innerHTML = `<div class="toast"><span>${esc(msg)}</span>${undo ? '<button id="undo">元に戻す</button>' : ''}</div>`;
+  if (undo) $('#undo').onclick = () => { undo(); r.innerHTML = ''; };
+  clearTimeout(tTimer); tTimer = setTimeout(() => r.innerHTML = '', undo ? 5000 : 2500);
+}
+
+render();
+</script>
+</body>
+</html>
