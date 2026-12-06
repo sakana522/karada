@@ -199,6 +199,13 @@ header .today-btn{font-size:14px;border:1.5px solid #fff;border-radius:16px;padd
         <button class="btn ghost" id="btnImport">読み込む</button>
         <input type="file" id="fileImport" accept=".json,application/json" hidden>
       </div>
+      <hr style="border:none;border-top:1px solid #eee;margin:22px 0 6px">
+      <b>ハミングから取り込む</b>
+      <div class="note">ハミングで書き出したCSVファイルを選ぶと、体重と体脂肪率を取り込みます(筋肉量は取り込みません)。いまの記録は消えません。同じ日に同じ体重の記録がすでにあるものは、二重にならないよう取り込みません。</div>
+      <div class="row">
+        <button class="btn ghost" id="btnHum">CSVを選ぶ</button>
+        <input type="file" id="fileHum" accept=".csv,text/csv,text/comma-separated-values" hidden>
+      </div>
       <div class="note" id="setInfo"></div>
     </div>
   </div>
@@ -266,6 +273,8 @@ function dayMap() {
   return m;
 }
 const rep = list => list[0];
+/* 体脂肪率は「その日で体脂肪が入っているいちばん早い記録」から取る(体重だけの記録がある日のため) */
+const repFat = list => { const r = list.find(x => x.fat != null); return r ? r.fat : null; };
 
 /* ---------- BMI ---------- */
 function bmi(w) {
@@ -414,7 +423,7 @@ function renderDetail() {
     h += `<div class="drow"><span>${d.getMonth() + 1}月${d.getDate()}日 ${WD[d.getDay()]}</span></div>
           <div class="empty">この日の記録はありません<br><br><button class="btn" id="dAdd2">記録する</button></div>`;
   } else {
-    const r = rep(list), b = bmi(r.w);
+    const r = rep(list), b = bmi(r.w), fatV = repFat(list);
     const g = db.settings.goal;
     let goalTxt = '';
     if (g) goalTxt = r.w > g ? `目標まで ${(r.w - g).toFixed(1)} kg` : '目標達成!';
@@ -422,7 +431,7 @@ function renderDetail() {
             <span>${bmiLabel(b)}</span><span>BMI ${b ? b.toFixed(1) : '--'}</span></div>
           <div class="big">${r.w.toFixed(1)}<small>kg</small></div>
           <div class="goal">${goalTxt || (db.settings.height ? '' : '設定で身長と目標体重を入れると、BMIと目標までの差が出ます')}</div>
-          ${r.fat != null ? `<div class="fatlabel">体脂肪</div><div class="fatbig">${r.fat.toFixed(1)}<small>%</small></div>` : ''}
+          ${fatV != null ? `<div class="fatlabel">体脂肪</div><div class="fatbig">${fatV.toFixed(1)}<small>%</small></div>` : ''}
           <div class="recs">${list.map(x => `<button class="rec" data-id="${x.id}">
               <span class="t">${x.t.slice(11, 16)}</span>
               <span class="w">${x.w.toFixed(1)}<small>kg</small></span>
@@ -557,6 +566,56 @@ $('#fileImport').onchange = async e => {
   e.target.value = '';
 };
 
+/* =========== ハミングのCSVを取り込む =========== */
+// 形式:date_time,weight(kg),fat(%),muscle(kg)  例)20261205 06:56,66.2,41.2,19.5
+function parseHamming(text) {
+  const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim());
+  if (!/^date_time,weight/i.test(lines[0] || '')) return null; // ハミングのCSVではない
+  const out = [];
+  for (const line of lines.slice(1)) {
+    const [dt, w, fat] = line.split(',');
+    const m = /^(\d{4})(\d{2})(\d{2}) (\d{2}):(\d{2})$/.exec((dt || '').trim());
+    const wv = parseFloat(w);
+    if (!m || !(wv >= 20 && wv <= 300)) continue;
+    const fv = parseFloat(fat);
+    out.push({ t: `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`, w: wv, fat: fv >= 1 && fv <= 80 ? fv : null });
+  }
+  return out;
+}
+
+function importHamming(rows) {
+  // 二重取り込みを防ぐ:同じ日に同じ体重の記録がすでにあれば、その行は取り込まない
+  const have = new Set(db.weights.map(r => r.t.slice(0, 10) + '|' + r.w.toFixed(1)));
+  const add = [];
+  rows.forEach(r => {
+    const key = r.t.slice(0, 10) + '|' + r.w.toFixed(1);
+    // CSVの中の同じ日・同じ体重の行(体重だけの行+体脂肪つきの行など)は両方取り込むので、
+    // 判定は「取り込む前からアプリにあった記録」とだけ比べる
+    if (!have.has(key)) add.push({ id: newId(), t: r.t, w: r.w, fat: r.fat });
+  });
+  return add;
+}
+
+$('#btnHum').onclick = () => $('#fileHum').click();
+$('#fileHum').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  e.target.value = '';
+  const rows = parseHamming(await f.text());
+  if (!rows) { alert('ハミングのCSVではないようです。ファイルを確かめてください'); return; }
+  if (!rows.length) { alert('取り込める記録がありませんでした'); return; }
+  const add = importHamming(rows);
+  const first = rows[0].t.slice(0, 10).replace(/-/g, '/'), last = rows[rows.length - 1].t.slice(0, 10).replace(/-/g, '/');
+  const skip = rows.length - add.length;
+  if (!add.length) { alert(`CSVの${rows.length}件は、すべて取り込み済みでした`); return; }
+  if (!confirm(`ハミングの記録 ${rows.length}件(${first}〜${last})\n\nうち ${add.length}件を取り込みます。` +
+               (skip ? `\n(${skip}件は同じ日・同じ体重の記録がすでにあるので取り込みません)` : '') + '\n\nよろしいですか?')) return;
+  db.weights.push(...add);
+  save();
+  $('#sheetSet').classList.remove('open');
+  renderAll();
+  alert(`${add.length}件を取り込みました`);
+};
+
 /* =========== グラフ =========== */
 const gShow = { w: true, fat: true };
 let gPeriod = '3m';
@@ -573,7 +632,7 @@ function niceScale(min, max) {
 function renderGraph() {
   const box = $('#gbox');
   const map = dayMap();
-  const all = Object.keys(map).sort().map(k => { const r = rep(map[k]); return { d: parseDay(k), w: r.w, fat: r.fat }; });
+  const all = Object.keys(map).sort().map(k => { const r = rep(map[k]); return { d: parseDay(k), w: r.w, fat: repFat(map[k]) }; });
   const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
   const DAYS = { '1m': 30, '3m': 91, '6m': 182, '1y': 365 };
   let start = gPeriod === 'all'
