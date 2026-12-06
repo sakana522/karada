@@ -105,7 +105,29 @@ header .today{font-size:13px;border:1.5px solid #fff;border-radius:14px;padding:
 .fld input{display:block;width:100%;margin-top:3px;padding:8px;border:1.5px solid var(--line);border-radius:8px;font-size:16px}
 .copyday{font-size:14px;line-height:1.7;background:#f6f7f7;border-radius:10px;padding:8px 12px;margin-top:8px}
 
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom));background:#333;color:#fff;
+/* PFCの色分け(P=青・F=黄・C=緑。どの画面でも同じ色) */
+.cp{color:var(--p);font-weight:600}.cf{color:var(--f);font-weight:600}.cc{color:var(--c);font-weight:600}
+.cell.ck{background:#eaf8f7}.cell.cpb{background:#eaf1f8}.cell.cfb{background:#fbf3e1}.cell.ccb{background:#edf5ea}
+.tagv.tp{color:var(--p);box-shadow:inset 0 0 0 1.5px var(--p)}.tagv.tf{color:var(--f);box-shadow:inset 0 0 0 1.5px var(--f)}
+.tagv.tc{color:var(--c);box-shadow:inset 0 0 0 1.5px var(--c)}.tagv.tk{color:var(--main-d);box-shadow:inset 0 0 0 1.5px var(--main)}
+.tagv.over{background:var(--over)!important;color:#fff!important;box-shadow:none!important}
+
+/* ===== 目標の設定 ===== */
+.sec{background:#f6f7f7;border-radius:12px;padding:10px 12px;margin-top:10px}
+.sec h3{margin:0 0 4px;font-size:15px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.trow{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #e9ecec}
+.trow:first-of-type{border-top:none}
+.trow .lb{width:80px;font-weight:700;font-size:15px}
+.trow .stp{width:34px;height:34px;border-radius:50%;background:#fff;border:1.5px solid currentColor;font-size:20px;line-height:1;color:inherit}
+.trow input{flex:1;min-width:0;text-align:center;font-size:20px;font-weight:700;padding:6px;border:1.5px solid var(--line);border-radius:8px;color:inherit}
+.trow .u{width:34px;font-size:13px;color:var(--sub)}
+.ratio{display:flex;height:14px;border-radius:7px;overflow:hidden;margin-top:6px}
+.ratio i{display:block;height:100%}
+.ratio-lb{display:flex;justify-content:space-between;font-size:12px;margin-top:3px}
+.diff{font-size:12px;color:var(--sub);text-align:center;margin-top:2px;min-height:16px}
+
+.toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(6px + env(safe-area-inset-top));/* 上に出す=下の追加ボタンに重ならない */background:#333;color:#fff;
   border-radius:20px;padding:9px 16px;font-size:14px;display:flex;gap:14px;z-index:20;max-width:calc(100% - 32px)}
 .toast button{color:#9ff0ea;font-weight:700}
 </style>
@@ -116,6 +138,7 @@ header .today{font-size:13px;border:1.5px solid #fff;border-radius:14px;padding:
     <button class="nav" id="prev" aria-label="前の日">‹</button>
     <div class="d" id="dLabel"></div>
     <button class="today" id="goToday">今日</button>
+    <button class="today" id="openTarget">目標</button>
     <button class="nav" id="next" aria-label="次の日">›</button>
   </header>
 
@@ -150,7 +173,11 @@ const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const TODAY = ymd(new Date());
 
 /* 1日の目標(デモでは仮の値。本番では体重や目標体重から計算する) */
-const TARGET = { kcal: 1500, p: 83, f: 33, c: 190 };
+const DEFAULT_TARGET = { kcal: 1500, p: 83, f: 33, c: 190 };
+let TARGET = DEFAULT_TARGET; // 保存された目標があれば、読み込んだあとで入れかえる
+
+/* PFCを色つきで並べる(P=青・F=黄・C=緑) */
+const pfcHtml = (p, f, c) => `<span class="cp">P ${fmt(p)}</span> ・ <span class="cf">F ${fmt(f)}</span> ・ <span class="cc">C ${fmt(c)}</span>`;
 
 /* ---------- サンプルデータ(数値は仮) ---------- */
 function sample() {
@@ -192,6 +219,7 @@ function sample() {
 let db;
 try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; }
 if (!db || !db.mylist) db = sample();
+if (db.target) TARGET = db.target;
 function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
 
 /* ---------- 計算 ---------- */
@@ -207,13 +235,13 @@ let previewAdd = null; // 追加しようとしているもの(帯に「追加�
 function renderRemain() {
   const tot = sum(dayItems(date));
   if (previewAdd) ['kcal', 'p', 'f', 'c'].forEach(k => tot[k] += previewAdd[k]);
-  const defs = [['kcal', 'カロリー', 'kcal', 'var(--main-d)'], ['p', 'たんぱく質', 'g', 'var(--p)'], ['f', '脂質', 'g', 'var(--f)'], ['c', '炭水化物', 'g', 'var(--c)']];
-  $('#cells').innerHTML = defs.map(([k, lb, u, col]) => {
+  const defs = [['kcal', 'カロリー', 'kcal', 'var(--main-d)', 'ck'], ['p', 'たんぱく質', 'g', 'var(--p)', 'cpb'], ['f', '脂質', 'g', 'var(--f)', 'cfb'], ['c', '炭水化物', 'g', 'var(--c)', 'ccb']];
+  $('#cells').innerHTML = defs.map(([k, lb, u, col, bg]) => {
     const rest = TARGET[k] - tot[k];
     const unit = k === 'kcal' ? '' : u;
-    return `<div class="cell${rest < 0 ? ' over' : ''}">
+    return `<div class="cell ${bg}${rest < 0 ? ' over' : ''}">
       <div class="k" style="color:${col}">${lb}</div>
-      <div class="v">${restText(k, rest, unit)}</div>
+      <div class="v" style="${rest < 0 ? '' : 'color:' + col}">${restText(k, rest, unit)}</div>
       <div class="bar"><i style="width:${Math.min(100, tot[k] / TARGET[k] * 100)}%;background:${rest < 0 ? 'var(--over)' : col}"></i></div>
       <div class="s">${Math.round(tot[k])} / ${TARGET[k]}${u}</div></div>`;
   }).join('');
@@ -234,7 +262,7 @@ function render() {
         ${list.length ? `<button class="mini" data-saveset="${slot}">🍱 セットに保存</button>` : ''}
         <button class="mini" data-yday="${slot}">昨日と同じ</button></div>
       ${list.map(m => `<button class="item" data-edit="${m.id}"><span class="n">${esc(m.name)}${m.qty !== 1 ? `<span class="q">×${m.qty}</span>` : ''}
-          <span class="pfc">P ${fmt(m.p * m.qty)} ・ F ${fmt(m.f * m.qty)} ・ C ${fmt(m.c * m.qty)}</span></span>
+          <span class="pfc">${pfcHtml(m.p * m.qty, m.f * m.qty, m.c * m.qty)}</span></span>
           <span class="kc">${Math.round(m.kcal * m.qty)} kcal</span></button>`).join('')}
       <button class="add" data-add="${slot}">＋ ${slot}に追加</button></div>`;
   });
@@ -247,7 +275,7 @@ function render() {
   document.querySelectorAll('[data-yday]').forEach(b => b.onclick = () => copyYesterday(b.dataset.yday));
   document.querySelectorAll('[data-saveset]').forEach(b => b.onclick = () => saveSet(b.dataset.saveset));
   $('#copyDay').onclick = openCopyDay;
-  $('#reset').onclick = () => { if (confirm('デモをサンプルの状態に戻しますか?')) { db = sample(); save(); date = TODAY; render(); } };
+  $('#reset').onclick = () => { if (confirm('デモをサンプルの状態に戻しますか?')) { db = sample(); TARGET = DEFAULT_TARGET; save(); date = TODAY; render(); } };
 }
 
 /* ---------- 書きかえ(元に戻すつき) ---------- */
@@ -296,12 +324,12 @@ const entryVal = (e, qty) => e.type === 'set'
 /* 「これを入れると」の文 */
 function afterHtml(add, removeOld) {
   const tot = sum(dayItems(date).filter(m => m !== removeOld));
-  const tags = [['kcal', 'kcal', ''], ['p', 'P', 'g'], ['f', 'F', 'g'], ['c', 'C', 'g']].map(([k, lb, u]) => {
+  const tags = [['kcal', 'kcal', '', 'tk'], ['p', 'P', 'g', 'tp'], ['f', 'F', 'g', 'tf'], ['c', 'C', 'g', 'tc']].map(([k, lb, u, tc]) => {
     const rest = TARGET[k] - tot[k] - add[k];
-    return `<span class="tagv${rest < 0 ? ' over' : ''}">${lb} ${rest >= 0 ? 'あと' + fmt(rest) + u : fmt(rest) + u + 'オーバー'}</span>`;
+    return `<span class="tagv ${tc}${rest < 0 ? ' over' : ''}">${lb} ${rest >= 0 ? 'あと' + fmt(rest) + u : fmt(rest) + u + 'オーバー'}</span>`;
   }).join('');
   return `<div class="after"><span class="lb">これを入れると → </span>
-    <b>+${Math.round(add.kcal)}kcal</b>(P ${fmt(add.p)} ・ F ${fmt(add.f)} ・ C ${fmt(add.c)})<br>${tags}</div>`;
+    <b>+${Math.round(add.kcal)}kcal</b>(${pfcHtml(add.p, add.f, add.c)})<br>${tags}</div>`;
 }
 
 /* ===== 追加画面 ===== */
@@ -319,8 +347,8 @@ function drawAdd() {
     h += `<input class="search" id="q" placeholder="名前でさがす" value="${esc(s.q)}">
       <div class="list" id="list">${hits.length ? hits.map(e => {
         const v = entryVal(e, 1);
-        const sub = e.type === 'set' ? e.items.map(x => x.name + (x.qty !== 1 ? '×' + x.qty : '')).join('・') : `P ${fmt(e.p)} ・ F ${fmt(e.f)} ・ C ${fmt(e.c)}`;
-        return `<button class="li${s.pick === e.id ? ' on' : ''}" data-pick="${e.id}"><span class="n">${e.type === 'set' ? '🍱 ' : ''}${esc(e.name)}<span class="sub">${esc(sub)}</span></span><span class="kc">${Math.round(v.kcal)} kcal</span></button>`;
+        const sub = e.type === 'set' ? e.items.map(x => x.name + (x.qty !== 1 ? '×' + x.qty : '')).join('・') : null;
+        return `<button class="li${s.pick === e.id ? ' on' : ''}" data-pick="${e.id}"><span class="n">${e.type === 'set' ? '🍱 ' : ''}${esc(e.name)}<span class="sub">${sub === null ? pfcHtml(e.p, e.f, e.c) : esc(sub)}</span></span><span class="kc">${Math.round(v.kcal)} kcal</span></button>`;
       }).join('') : '<div class="empty">見つかりません。「新しく登録」から入れてください</div>'}</div>`;
     const e = db.mylist.find(x => x.id === s.pick);
     if (e) {
@@ -423,7 +451,7 @@ function openCopyDay() {
     openSheet(`<div class="phead"><b>ほかの日からまるごとコピー</b><button class="x" id="xClose" aria-label="閉じる">×</button></div>
       <div style="display:flex;align-items:center;gap:8px">
         <button class="x" id="fp" aria-label="前の日">‹</button><b style="flex:1;text-align:center">${jp(from)}</b><button class="x" id="fn" aria-label="次の日">›</button></div>
-      <div class="copyday">${items.length ? SLOTS.map(sl => { const l = items.filter(m => m.slot === sl); return l.length ? `<b>${sl}</b> ${l.map(m => esc(m.name) + (m.qty !== 1 ? '×' + m.qty : '')).join('・')}` : ''; }).filter(Boolean).join('<br>') + `<br><span style="color:var(--sub)">合計 ${Math.round(sm.kcal)}kcal(P ${fmt(sm.p)} ・ F ${fmt(sm.f)} ・ C ${fmt(sm.c)})</span>` : '<span style="color:var(--sub)">この日は記録がありません</span>'}</div>
+      <div class="copyday">${items.length ? SLOTS.map(sl => { const l = items.filter(m => m.slot === sl); return l.length ? `<b>${sl}</b> ${l.map(m => esc(m.name) + (m.qty !== 1 ? '×' + m.qty : '')).join('・')}` : ''; }).filter(Boolean).join('<br>') + `<br><span style="color:var(--sub)">合計 ${Math.round(sm.kcal)}kcal(${pfcHtml(sm.p, sm.f, sm.c)})</span>` : '<span style="color:var(--sub)">この日は記録がありません</span>'}</div>
       ${items.length ? `<button class="btn" id="doCopy">${jp(date)}にまるごと入れる</button>` : ''}
       <div class="demo-note" style="text-align:left">いま${jp(date)}に入っている分は消えずに、そのあとに足されます。</div>`);
     $('#xClose').onclick = closeSheet;
@@ -436,6 +464,91 @@ function openCopyDay() {
   };
   draw();
 }
+
+/* ===== 目標の設定 =====
+   目標を変えたいときだけ開く。①今の体重・体脂肪を入れて計算 → ②そのまま、または少しいじって保存
+   いじり方:P・Fを変えると、カロリーはそのままでCが自動で調整される。
+            カロリーを変えると、Cが調整される。Cを直接変えると、カロリーが変わる。 */
+
+/* ★仮の計算式★ さなさんのメモの式が届いたら、この関数の中だけを入れかえる */
+function calcTarget(w, fat) {
+  let goal = null;
+  try { const k = JSON.parse(localStorage.getItem('karada.v1')); goal = k && k.settings && k.settings.goal; } catch (e) {}
+  const kcal = Math.round((w * 30 - 480) / 10) * 10;
+  const p = (goal || w) * 1.5, f = kcal * 0.2 / 9;
+  return { kcal, p, f, c: (kcal - p * 4 - f * 9) / 4 };
+}
+/* からだ記録(本番)に入っている、いちばん新しい体重・体脂肪 */
+function latestBody() {
+  try {
+    const k = JSON.parse(localStorage.getItem('karada.v1'));
+    const ws = (k && k.weights || []).slice().sort((a, b) => a.t.localeCompare(b.t));
+    const last = ws[ws.length - 1], lastFat = ws.filter(r => r.fat != null).pop();
+    return { w: last ? last.w : null, fat: lastFat ? lastFat.fat : null };
+  } catch (e) { return { w: null, fat: null }; }
+}
+
+function openTarget() {
+  const r1 = v => Math.round(v * 10) / 10;
+  let t = { ...TARGET }, base = { ...TARGET }, baseLabel = 'いまの目標';
+  const body = latestBody();
+  const draw = () => {
+    const kc = t.p * 4 + t.f * 9 + t.c * 4 || 1;
+    const pp = Math.round(t.p * 4 / kc * 100), fp = Math.round(t.f * 9 / kc * 100), cp = 100 - pp - fp;
+    const diff = k => { const d = r1(t[k] - base[k]); return d ? `${baseLabel}から ${d > 0 ? '+' : ''}${k === 'kcal' ? Math.round(d) : d}${k === 'kcal' ? 'kcal' : 'g'}` : ''; };
+    const row = (k, lb, col, u) => `<div class="trow" style="color:${col}"><span class="lb">${lb}</span>
+        <button class="stp" data-step="${k}" data-d="-1" aria-label="${lb}を減らす">−</button>
+        <input id="t_${k}" inputmode="decimal" value="${k === 'kcal' ? Math.round(t[k]) : r1(t[k])}">
+        <button class="stp" data-step="${k}" data-d="1" aria-label="${lb}を増やす">＋</button><span class="u">${u}</span></div>
+        <div class="diff">${diff(k)}</div>`;
+    openSheet(`<div class="phead"><b>目標の設定</b><button class="x" id="xClose" aria-label="閉じる">×</button></div>
+      <div class="sec"><h3>① 今の体重・体脂肪から計算する</h3>
+        <div class="grid2">
+          <label class="fld">体重(kg)<input id="cw" inputmode="decimal" value="${body.w ?? ''}" placeholder="例 66.2"></label>
+          <label class="fld">体脂肪率(%)<input id="cf" inputmode="decimal" value="${body.fat ?? ''}" placeholder="例 41.2"></label>
+        </div>
+        ${body.w ? '<div class="demo-note" style="text-align:left;margin-top:4px">からだ記録のいちばん新しい記録を入れてあります。</div>' : ''}
+        <button class="btn ghost" id="doCalc">計算する</button>
+        <div class="demo-note" style="text-align:left">※今は仮の計算式です(さなさんのメモの式に入れかえます)</div></div>
+      <div class="sec"><h3>② 目標(このまま保存しても、少しいじってもOK)</h3>
+        ${row('kcal', 'カロリー', 'var(--main-d)', 'kcal')}
+        ${row('p', 'たんぱく質', 'var(--p)', 'g')}
+        ${row('f', '脂質', 'var(--f)', 'g')}
+        ${row('c', '炭水化物', 'var(--c)', 'g')}
+        <div class="ratio"><i style="width:${pp}%;background:var(--p)"></i><i style="width:${fp}%;background:var(--f)"></i><i style="width:${Math.max(0, cp)}%;background:var(--c)"></i></div>
+        <div class="ratio-lb"><span class="cp">P ${pp}%</span><span class="cf">F ${fp}%</span><span class="cc">C ${cp}%</span></div>
+        ${t.c < 0 ? '<div class="demo-note" style="color:var(--over)">炭水化物がマイナスです。カロリーを増やすか、P・Fを減らしてください</div>' : ''}
+        <div class="demo-note" style="text-align:left">P・Fを変えると、カロリーはそのままで炭水化物が自動で調整されます。炭水化物を直接変えると、カロリーが変わります。</div>
+      </div>
+      <button class="btn" id="saveT">この目標で保存する</button>`);
+    $('#xClose').onclick = closeSheet;
+    $('#doCalc').onclick = () => {
+      const w = parseFloat($('#cw').value), fat = parseFloat($('#cf').value);
+      if (!(w >= 20 && w <= 300)) return toast('体重を入れてください');
+      body.w = w; body.fat = isFinite(fat) ? fat : null;
+      t = calcTarget(w, body.fat); base = { ...t }; baseLabel = '計算結果';
+      draw(); toast('計算しました。このまま保存しても、いじってもOKです');
+    };
+    // ＋−:カロリーは10kcal、PFCは1gずつ
+    document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => {
+      const k = b.dataset.step, d = Number(b.dataset.d) * (k === 'kcal' ? 10 : 1);
+      setVal(k, t[k] + d); draw();
+    });
+    ['kcal', 'p', 'f', 'c'].forEach(k => $('#t_' + k).onchange = e => { const v = parseFloat(e.target.value); if (isFinite(v)) setVal(k, v); draw(); });
+    $('#saveT').onclick = () => {
+      if (t.c < 0) return toast('炭水化物がマイナスのままでは保存できません');
+      TARGET = db.target = { kcal: Math.round(t.kcal), p: r1(t.p), f: r1(t.f), c: r1(t.c) };
+      save(); closeSheet(); render(); toast('目標を保存しました');
+    };
+  };
+  const setVal = (k, v) => {
+    v = Math.max(0, v);
+    if (k === 'c') { t.c = v; t.kcal = t.p * 4 + t.f * 9 + t.c * 4; }       // Cを直接 → カロリーが変わる
+    else { t[k] = v; t.c = (t.kcal - t.p * 4 - t.f * 9) / 4; }              // それ以外 → Cで調整
+  };
+  draw();
+}
+$('#openTarget').onclick = openTarget;
 
 /* ---------- 日付の移動 ---------- */
 $('#prev').onclick = () => { date = addDays(date, -1); render(); };
