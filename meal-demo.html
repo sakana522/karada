@@ -297,13 +297,43 @@ function copyYesterday(slot) {
 }
 
 /* ---------- 今日の食事からセットを作る ---------- */
+/* セットにしたいものを選んで保存する。押した区分(例:朝)のものは最初から選んだ状態。
+   ほかの区分のものも選べる(例:朝のヨーグルトと間食のバナナを1つのセットに) */
 function saveSet(slot) {
-  const list = dayItems(date).filter(m => m.slot === slot);
-  const name = prompt(`この${slot}(${list.length}品)をセットとして保存します。\n名前をつけてください`, `いつもの${slot === '間食' ? 'おやつ' : slot + 'ごはん'}`);
-  if (!name || !name.trim()) return;
-  db.mylist.unshift({ id: newId(), type: 'set', name: name.trim(), items: list.map(m => ({ name: m.name, qty: m.qty, kcal: m.kcal, p: m.p, f: m.f, c: m.c })) });
-  save();
-  toast(`🍱「${name.trim()}」をマイリストに保存しました`);
+  const all = dayItems(date);
+  const chosen = new Set(all.filter(m => m.slot === slot).map(m => m.id));
+  let name = `いつもの${slot === '間食' ? 'おやつ' : slot + 'ごはん'}`;
+  const draw = () => {
+    const pick = all.filter(m => chosen.has(m.id));
+    const sm = sum(pick);
+    openSheet(`<div class="phead"><b>🍱 セットを作る</b><button class="x" id="xClose" aria-label="閉じる">×</button></div>
+      <div class="demo-note" style="text-align:left;margin-top:0">セットに入れるものをタップして選んでください</div>
+      <div class="list" style="max-height:none">${SLOTS.map(sl => {
+        const l = all.filter(m => m.slot === sl);
+        return l.length ? `<div style="padding:6px 12px 2px;font-size:13px;color:var(--sub);font-weight:700">${sl}</div>` + l.map(m => `
+          <button class="li${chosen.has(m.id) ? ' on' : ''}" data-ck="${m.id}">
+            <span style="font-size:22px;width:26px;color:${chosen.has(m.id) ? 'var(--main-d)' : '#ccc'}">${chosen.has(m.id) ? '☑' : '☐'}</span>
+            <span class="n">${esc(m.name)}${m.qty !== 1 ? `<span class="q" style="color:var(--sub);font-size:13px"> ×${m.qty}</span>` : ''}
+              <span class="sub">${pfcHtml(m.p * m.qty, m.f * m.qty, m.c * m.qty)}</span></span>
+            <span class="kc">${Math.round(m.kcal * m.qty)} kcal</span></button>`).join('') : '';
+      }).join('')}</div>
+      <label class="fld">セットの名前<input id="setName" value="${esc(name)}"></label>
+      <div class="copyday">${pick.length ? `${pick.length}品 ・ ${Math.round(sm.kcal)}kcal(${pfcHtml(sm.p, sm.f, sm.c)})` : '<span style="color:var(--sub)">まだ何も選ばれていません</span>'}</div>
+      <button class="btn" id="doSet">この${pick.length}品をセットとして保存</button>`);
+    $('#xClose').onclick = closeSheet;
+    $('#setName').oninput = e => { name = e.target.value; };
+    document.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => {
+      chosen.has(b.dataset.ck) ? chosen.delete(b.dataset.ck) : chosen.add(b.dataset.ck); draw();
+    });
+    $('#doSet').onclick = () => {
+      if (!pick.length) return toast('セットに入れるものを選んでください');
+      if (!name.trim()) return toast('セットの名前を入れてください');
+      db.mylist.unshift({ id: newId(), type: 'set', name: name.trim(), items: pick.map(m => ({ name: m.name, qty: m.qty, kcal: m.kcal, p: m.p, f: m.f, c: m.c })) });
+      save(); closeSheet();
+      toast(`🍱「${name.trim()}」(${pick.length}品)をマイリストに保存しました`);
+    };
+  };
+  draw();
 }
 
 /* ---------- 下から出る画面 ---------- */
